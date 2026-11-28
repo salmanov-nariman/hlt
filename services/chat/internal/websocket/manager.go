@@ -28,6 +28,7 @@ type Manager struct {
 	sync.RWMutex
 	broadcast chan Event // почтовый ящик, который связывает бизнес-логику с миром вебсокетов
 	redis     *redis.Client
+	done chan struct{}
 }
 
 func NewManager(rdb *redis.Client) *Manager {

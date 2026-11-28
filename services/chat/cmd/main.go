@@ -16,12 +16,12 @@ import (
 	"log"
 	"net/http"
 	"os"
-	
+	"os/signal"
+	"syscall"
+	"time"
+
 	"github.com/go-chi/chi"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
@@ -29,35 +29,43 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
+	err := run(ctx)
+	stop()
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Ошибка загрузки конфигурации: %v", err)
+		return fmt.Errorf("Ошибка загрузки конфигурации: %w", err)
 	}
 
-	if err := runMigrations(cfg.DatabaseURL); err != nil {
-		log.Fatalf("Ошибка при выполнении миграций: %v", err)
+	if err := migrations.RunMigrations(cfg.DatabaseURL); err != nil {
+		return fmt.Errorf("Ошибка при выполнении миграций: %w", err)
 	}
 
 	dbPool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("Не удалось подключиться к БД: %v", err)
+		return fmt.Errorf("Не удалось подключиться к БД: %w", err)
 	}
 	defer dbPool.Close()
 
 	if err := dbPool.Ping(ctx); err != nil {
-		log.Fatalf("База данных не отвечает: %v", err)
+		return fmt.Errorf("База данных не отвечает: %w", err)
 	}
 	log.Println("Успешное подключение к PostgreSQL!")
 
 	rdb := redis.NewClient(&redis.Options{
-		Addr: cfg.RedisAddr, 
+		Addr: cfg.RedisAddr,
 	})
 
 	wsManager := websocket.NewManager(rdb)
 	chatRepository := repository.NewChatRepository(dbPool)
-	
+
 	kafkaBrokers := cfg.KafkaBrokers
 	wsTopic := cfg.KafkaWSTopic
 
@@ -65,9 +73,19 @@ func main() {
 	defer kafkaProducer.Close()
 
 	kafkaConsumer := broker.NewConsumer(kafkaBrokers, wsTopic, wsManager)
-	defer kafkaConsumer.Close()
+	consumerCtx, cancelConsumer := context.WithCancel(context.Background())
+	consumerDone := make(chan struct{})
 
-	go kafkaConsumer.Start(ctx)
+	go func() {
+		defer close(consumerDone)
+		kafkaConsumer.Start(consumerCtx)
+	}()
+
+	defer func() {
+		cancelConsumer()
+		<-consumerDone
+		kafkaConsumer.Close()
+	}()
 
 	chatService := service.NewChatService(kafkaProducer, chatRepository, rdb)
 	chatHandler := handler.NewChatHandler(chatService, kafkaProducer)
@@ -100,44 +118,35 @@ func main() {
 
 	r.Get("/swagger/*", httpSwagger.WrapHandler)
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	port := cfg.HTTPPort
+
+	srv := &http.Server{
+		Addr:    ":" + port,
+		Handler: r,
 	}
 
-	log.Printf("Server is starting on :%s...", port)
-	log.Fatal(http.ListenAndServe(":"+port, r))
-}
-
-func runMigrations(dbUrl string) error {
-	d, err := iofs.New(migrations.FS, ".")
-	if err != nil {
-		return fmt.Errorf("ошибка загрузки файлов миграций: %w", err)
-	}
-
-	m, err := migrate.NewWithSourceInstance("iofs", d, dbUrl)
-	if err != nil {
-		return fmt.Errorf("ошибка инициализации мигратора: %w", err)
-	}
-	defer func() {
-		sourceErr, dbErr := m.Close()
-		if sourceErr != nil {
-			log.Printf("Ошибка закрытия источника миграций: %v", sourceErr)
-		}
-		if dbErr != nil {
-			log.Printf("Ошибка закрытия соединения с БД в миграторе: %v", dbErr)
-		}
+	serverErr := make(chan error, 1)
+	go func() {
+		log.Printf("HTTP-сервер слушает %s", srv.Addr)
+		serverErr <- srv.ListenAndServe()
 	}()
 
-	err = m.Up()
-	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return fmt.Errorf("не удалось применить миграции: %w", err)
+	select {
+	case err := <-serverErr:
+		return fmt.Errorf("HTTP-сервер: %w", err)
+	case <-ctx.Done():
+		log.Println("Получен сигнал, останавливаем HTTP-сервер")
 	}
 
-	if errors.Is(err, migrate.ErrNoChange) {
-		log.Println("Миграции не требуются, база в актуальном состоянии.")
-	} else {
-		log.Println("Миграции успешно применены!")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("остановка HTTP-сервера: %w", errors.Join(err, srv.Close()))
+	}
+
+	if err := <-serverErr; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("HTTP-сервер: %w", err)
 	}
 
 	return nil
