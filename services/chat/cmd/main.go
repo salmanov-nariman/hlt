@@ -41,7 +41,7 @@ func main() {
 func run(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("Ошибка загрузки конфигурации: %w", err)
+		return fmt.Errorf("Ошибка конфигурации: %w", err)
 	}
 
 	if err := migrations.RunMigrations(cfg.DatabaseURL); err != nil {
