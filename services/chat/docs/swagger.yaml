@@ -1,4 +1,4 @@
-basePath: /api/v1
+basePath: /
 definitions:
   dto.ChatSummaryResponse:
     properties:
@@ -18,6 +18,14 @@ definitions:
       partner_id:
         type: string
     type: object
+  dto.ErrorResponse:
+    properties:
+      code:
+        type: string
+      message:
+        description: omitempty скроет поле, если оно пустое
+        type: string
+    type: object
   dto.MarkReadRequest:
     properties:
       chat_id:
@@ -29,9 +37,11 @@ definitions:
     properties:
       chat_id:
         type: string
+      cipher_text:
+        items:
+          type: integer
+        type: array
       client_message_id:
-        type: string
-      content:
         type: string
       created_at:
         type: string
@@ -40,6 +50,15 @@ definitions:
       sender_id:
         type: string
       sequence:
+        type: integer
+    type: object
+  dto.PaginatedChatMessagesResponse:
+    properties:
+      messages:
+        items:
+          $ref: '#/definitions/dto.MessageResponse'
+        type: array
+      next_cursor:
         type: integer
     type: object
   dto.PaginatedChatsResponse:
@@ -53,11 +72,29 @@ definitions:
     type: object
   dto.PostMessageRequest:
     properties:
-      chat_id:
-        type: string
+      cipher_text:
+        items:
+          type: integer
+        type: array
       client_message_id:
         type: string
-      text:
+    type: object
+  dto.SaveKeyRequest:
+    properties:
+      public_key:
+        format: byte
+        type: string
+    type: object
+  dto.UserPublicKeyResponse:
+    properties:
+      id:
+        type: string
+      public_key:
+        format: byte
+        type: string
+      updated_at:
+        type: string
+      user_id:
         type: string
     type: object
 host: localhost:8080
@@ -67,87 +104,7 @@ info:
   title: HLT chat service API
   version: "1.0"
 paths:
-  /api/chat/messages:
-    get:
-      description: Возвращает список сообщений чата с фильтрацией по sequence
-      parameters:
-      - description: ID чата
-        in: query
-        name: chat_id
-        required: true
-        type: string
-      - description: Sequence сообщения, после которого нужно получить новые
-        in: query
-        name: after_sequence
-        type: integer
-      - description: Лимит сообщений (по умолчанию 50)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/dto.MessageResponse'
-            type: array
-        "400":
-          description: missing chat_id or invalid parameters
-          schema:
-            type: string
-        "403":
-          description: is not member of chat
-          schema:
-            type: string
-        "500":
-          description: internal server error
-          schema:
-            type: string
-      security:
-      - UserIdAuth: []
-      summary: Получить историю сообщений
-      tags:
-      - messages
-  /api/chat/read:
-    post:
-      consumes:
-      - application/json
-      description: Обновляет статус прочитанных сообщений (last_read_sequence) для
-        текущего пользователя
-      parameters:
-      - description: Данные для отметки о прочтении
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/dto.MarkReadRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            type: string
-        "400":
-          description: invalid request body or missing parameters
-          schema:
-            type: string
-        "403":
-          description: is not member of chat
-          schema:
-            type: string
-        "500":
-          description: internal server error
-          schema:
-            type: string
-      security:
-      - UserIdAuth: []
-      summary: Прочитать сообщения
-      tags:
-      - chats
-  /api/chats:
+  /api/chat:
     get:
       description: Возвращает пагинированный список чатов текущего пользователя
       parameters:
@@ -222,12 +179,93 @@ paths:
       summary: Создать чат
       tags:
       - chats
-  /api/messages:
+  /api/chat/{chat_id}:
+    get:
+      parameters:
+      - description: ID чата
+        in: path
+        name: chat_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ChatSummaryResponse'
+        "401":
+          description: Требуется авторизация
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Чат не найден или пользователь в нём не состоит
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - UserIdAuth: []
+      summary: Получить чат
+      tags:
+      - chats
+  /api/chat/{chat_id}/messages:
+    get:
+      parameters:
+      - description: ID чата
+        in: path
+        name: chat_id
+        required: true
+        type: string
+      - description: Курсор из next_cursor предыдущей страницы
+        format: int64
+        in: query
+        name: cursor
+        type: integer
+      - description: 'Размер страницы: по умолчанию 50, максимум 100'
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.PaginatedChatMessagesResponse'
+        "400":
+          description: Некорректный URL или курсор
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Требуется авторизация
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Нет доступа к чату
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - UserIdAuth: []
+      summary: Получить страницу сообщений чата
+      tags:
+      - messages
     post:
       consumes:
       - application/json
       description: Отправляет новое сообщение в указанный чат
       parameters:
+      - description: ID чата
+        in: path
+        name: chat_id
+        required: true
+        type: string
       - description: Данные сообщения
         in: body
         name: request
@@ -260,6 +298,171 @@ paths:
       security:
       - UserIdAuth: []
       summary: Отправить сообщение
+      tags:
+      - messages
+  /api/chat/{chat_id}/read:
+    post:
+      consumes:
+      - application/json
+      description: Обновляет статус прочитанных сообщений (last_read_sequence) для
+        текущего пользователя
+      parameters:
+      - description: ID чата
+        in: path
+        name: chat_id
+        required: true
+        type: string
+      - description: Данные для отметки о прочтении
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.MarkReadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "400":
+          description: invalid request body or missing parameters
+          schema:
+            type: string
+        "403":
+          description: is not member of chat
+          schema:
+            type: string
+        "500":
+          description: internal server error
+          schema:
+            type: string
+      security:
+      - UserIdAuth: []
+      summary: Прочитать сообщения
+      tags:
+      - chats
+  /api/chat/public-keys:
+    post:
+      consumes:
+      - application/json
+      description: Поле public_key содержит 32 байта, закодированных в Base64.
+      parameters:
+      - description: Публичный ключ
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.SaveKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Ключ сохранён
+        "400":
+          description: Некорректное тело запроса или публичный ключ
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Требуется авторизация
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - UserIdAuth: []
+      summary: Сохранить публичный ключ текущего пользователя
+      tags:
+      - public-keys
+  /api/chat/public-keys/{user_id}:
+    get:
+      description: Запрашивающий и владелец ключа должны состоять в указанном чате.
+      parameters:
+      - description: ID владельца ключа
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: ID общего чата
+        in: query
+        name: chat_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.UserPublicKeyResponse'
+        "400":
+          description: Некорректный URL или отсутствует chat_id
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Требуется авторизация
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Нет доступа к ключу пользователя
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Публичный ключ не найден
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Внутренняя ошибка сервера
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - UserIdAuth: []
+      summary: Получить последний публичный ключ пользователя
+      tags:
+      - public-keys
+  /api/chat/sync/messages:
+    get:
+      description: Возвращает список сообщений чата с фильтрацией по sequence
+      parameters:
+      - description: ID чата
+        in: query
+        name: chat_id
+        required: true
+        type: string
+      - description: Sequence сообщения, после которого нужно получить новые
+        in: query
+        name: after_sequence
+        type: integer
+      - description: Лимит сообщений (по умолчанию 50)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/dto.MessageResponse'
+            type: array
+        "400":
+          description: missing chat_id or invalid parameters
+          schema:
+            type: string
+        "403":
+          description: is not member of chat
+          schema:
+            type: string
+        "500":
+          description: internal server error
+          schema:
+            type: string
+      security:
+      - UserIdAuth: []
+      summary: Получить историю сообщений
       tags:
       - messages
 securityDefinitions:

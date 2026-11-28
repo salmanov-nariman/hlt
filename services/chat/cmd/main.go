@@ -76,30 +76,29 @@ func main() {
 
 	r.Use(chiMiddleware.Recoverer)
 
-	r.Route("/api", func(r chi.Router) {
+	r.Route("/api/chat", func(r chi.Router) {
 		r.Use(middleware.AuthMiddleware)
 
-		r.Post("/chats", middleware.REDMetricsMiddleware("/api/chats", chatHandler.CreateChat))
-		r.Get("/chats", middleware.REDMetricsMiddleware("/api/chats", chatHandler.GetUserChats))
-		r.Get("/chats/{chat_id}", middleware.REDMetricsMiddleware("/api/chat/{chat_id}", chatHandler.GetChat))
+		r.Post("/", middleware.REDMetricsMiddleware("/api/chat", chatHandler.CreateChat))
+		r.Get("/", middleware.REDMetricsMiddleware("/api/chat", chatHandler.GetUserChats))
+		r.Get("/{chat_id}", middleware.REDMetricsMiddleware("/api/chat/{chat_id}", chatHandler.GetChat))
 
-		r.Post("/chats/{chat_id}/messages", middleware.REDMetricsMiddleware("/api/messages", chatHandler.PostMessage))
-		r.Get("/chats/{chat_id}/messages", middleware.REDMetricsMiddleware("/api/chat/messages", chatHandler.GetChatMessages))
+		r.Post("/{chat_id}/messages", middleware.REDMetricsMiddleware("/api/chat/{chat_id}/messages", chatHandler.PostMessage))
+		r.Get("/{chat_id}/messages", middleware.REDMetricsMiddleware("/api/chat/{chat_id}/messages", chatHandler.GetChatMessages))
 
-		r.Post("/chats/{chat_id}/read", middleware.REDMetricsMiddleware("/api/chats/{chat_id}/read", chatHandler.MarkAsRead))
+		r.Post("/{chat_id}/read", middleware.REDMetricsMiddleware("/api/chat/{chat_id}/read", chatHandler.MarkAsRead))
 
-		r.Get("/sync/messages",  middleware.REDMetricsMiddleware("/api/sync/messages", chatHandler.SyncMessages))
+		r.Get("/sync/messages",  middleware.REDMetricsMiddleware("/api/chat/sync/messages", chatHandler.SyncMessages))
 
-		r.Post("/public-keys", middleware.REDMetricsMiddleware("/api/public-keys", chatHandler.SaveKey))
-		r.Get("/public-keys/{user_id}", middleware.REDMetricsMiddleware("/api/public-keys/{user_id}", chatHandler.GetLatestKey))
+		r.Post("/public-keys", middleware.REDMetricsMiddleware("/api/chat/public-keys", chatHandler.SaveKey))
+		r.Get("/public-keys/{user_id}", middleware.REDMetricsMiddleware("/api/chat/public-keys/{user_id}", chatHandler.GetLatestKey))
 		
-		r.Get("/chat/ws", wsManager.ServeWS)
+		r.Get("/ws", wsManager.ServeWS)
 	})
 
 	r.Handle("/metrics", promhttp.Handler())
 
 	r.Get("/swagger/*", httpSwagger.WrapHandler)
-	r.Handle("/*", http.FileServer(http.Dir("./frontend")))
 
 	port := os.Getenv("PORT")
 	if port == "" {
