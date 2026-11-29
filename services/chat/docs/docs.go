@@ -15,131 +15,7 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/api/chat/messages": {
-            "get": {
-                "security": [
-                    {
-                        "UserIdAuth": []
-                    }
-                ],
-                "description": "Возвращает список сообщений чата с фильтрацией по sequence",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "messages"
-                ],
-                "summary": "Получить историю сообщений",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID чата",
-                        "name": "chat_id",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Sequence сообщения, после которого нужно получить новые",
-                        "name": "after_sequence",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Лимит сообщений (по умолчанию 50)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.MessageResponse"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "missing chat_id or invalid parameters",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "403": {
-                        "description": "is not member of chat",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "internal server error",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/chat/read": {
-            "post": {
-                "security": [
-                    {
-                        "UserIdAuth": []
-                    }
-                ],
-                "description": "Обновляет статус прочитанных сообщений (last_read_sequence) для текущего пользователя",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chats"
-                ],
-                "summary": "Прочитать сообщения",
-                "parameters": [
-                    {
-                        "description": "Данные для отметки о прочтении",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.MarkReadRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "invalid request body or missing parameters",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "403": {
-                        "description": "is not member of chat",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "internal server error",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/chats": {
+        "/api/chat": {
             "get": {
                 "security": [
                     {
@@ -257,7 +133,318 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/messages": {
+        "/api/chat/public-keys": {
+            "post": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "description": "Поле public_key содержит 32 байта, закодированных в Base64.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "public-keys"
+                ],
+                "summary": "Сохранить публичный ключ текущего пользователя",
+                "parameters": [
+                    {
+                        "description": "Публичный ключ",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SaveKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Ключ сохранён"
+                    },
+                    "400": {
+                        "description": "Некорректное тело запроса или публичный ключ",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Требуется авторизация",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/chat/public-keys/{user_id}": {
+            "get": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "description": "Запрашивающий и владелец ключа должны состоять в указанном чате.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "public-keys"
+                ],
+                "summary": "Получить последний публичный ключ пользователя",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID владельца ключа",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID общего чата",
+                        "name": "chat_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UserPublicKeyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Некорректный URL или отсутствует chat_id",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Требуется авторизация",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Нет доступа к ключу пользователя",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Публичный ключ не найден",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/chat/sync/messages": {
+            "get": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "description": "Возвращает список сообщений чата с фильтрацией по sequence",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "messages"
+                ],
+                "summary": "Получить историю сообщений",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID чата",
+                        "name": "chat_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Sequence сообщения, после которого нужно получить новые",
+                        "name": "after_sequence",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Лимит сообщений (по умолчанию 50)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.MessageResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "missing chat_id or invalid parameters",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "is not member of chat",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/chat/{chat_id}": {
+            "get": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Получить чат",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID чата",
+                        "name": "chat_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ChatSummaryResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Требуется авторизация",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Чат не найден или пользователь в нём не состоит",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/chat/{chat_id}/messages": {
+            "get": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "messages"
+                ],
+                "summary": "Получить страницу сообщений чата",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID чата",
+                        "name": "chat_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Курсор из next_cursor предыдущей страницы",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Размер страницы: по умолчанию 50, максимум 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PaginatedChatMessagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Некорректный URL или курсор",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Требуется авторизация",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Нет доступа к чату",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
@@ -276,6 +463,13 @@ const docTemplate = `{
                 ],
                 "summary": "Отправить сообщение",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID чата",
+                        "name": "chat_id",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "description": "Данные сообщения",
                         "name": "request",
@@ -319,6 +513,70 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/api/chat/{chat_id}/read": {
+            "post": {
+                "security": [
+                    {
+                        "UserIdAuth": []
+                    }
+                ],
+                "description": "Обновляет статус прочитанных сообщений (last_read_sequence) для текущего пользователя",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Прочитать сообщения",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID чата",
+                        "name": "chat_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Данные для отметки о прочтении",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.MarkReadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid request body or missing parameters",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "is not member of chat",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -350,6 +608,18 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "description": "omitempty скроет поле, если оно пустое",
+                    "type": "string"
+                }
+            }
+        },
         "dto.MarkReadRequest": {
             "type": "object",
             "properties": {
@@ -367,10 +637,13 @@ const docTemplate = `{
                 "chat_id": {
                     "type": "string"
                 },
-                "client_message_id": {
-                    "type": "string"
+                "cipher_text": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
-                "content": {
+                "client_message_id": {
                     "type": "string"
                 },
                 "created_at": {
@@ -383,6 +656,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "sequence": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.PaginatedChatMessagesResponse": {
+            "type": "object",
+            "properties": {
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.MessageResponse"
+                    }
+                },
+                "next_cursor": {
                     "type": "integer"
                 }
             }
@@ -404,13 +691,40 @@ const docTemplate = `{
         "dto.PostMessageRequest": {
             "type": "object",
             "properties": {
-                "chat_id": {
-                    "type": "string"
+                "cipher_text": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "client_message_id": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.SaveKeyRequest": {
+            "type": "object",
+            "properties": {
+                "public_key": {
+                    "type": "string",
+                    "format": "byte"
+                }
+            }
+        },
+        "dto.UserPublicKeyResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
                 },
-                "text": {
+                "public_key": {
+                    "type": "string",
+                    "format": "byte"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
                     "type": "string"
                 }
             }
@@ -429,7 +743,7 @@ const docTemplate = `{
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
 	Host:             "localhost:8080",
-	BasePath:         "/api/v1",
+	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "HLT chat service API",
 	Description:      "API server for chat service",
