@@ -62,8 +62,11 @@ func run(ctx context.Context) error {
 	rdb := redis.NewClient(&redis.Options{
 		Addr: cfg.RedisAddr,
 	})
+	defer rdb.Close()
 
 	wsManager := websocket.NewManager(rdb)
+	defer wsManager.Close() 
+
 	chatRepository := repository.NewChatRepository(dbPool)
 
 	kafkaBrokers := cfg.KafkaBrokers

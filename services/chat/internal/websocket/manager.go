@@ -28,7 +28,9 @@ type Manager struct {
 	sync.RWMutex
 	broadcast chan Event // почтовый ящик, который связывает бизнес-логику с миром вебсокетов
 	redis     *redis.Client
-	done chan struct{}
+	done      chan struct{}
+	closeOnce sync.Once
+	workers   sync.WaitGroup
 }
 
 func NewManager(rdb *redis.Client) *Manager {
@@ -36,9 +38,14 @@ func NewManager(rdb *redis.Client) *Manager {
 		clients:   make(map[string]*Client),
 		broadcast: make(chan Event),
 		redis:     rdb,
+		done:      make(chan struct{}),
 	}
 
-	go manager.routeMessage()
+	manager.workers.Add(1)
+	go func() {
+		defer manager.workers.Done()
+		manager.routeMessage()
+	}()
 
 	return manager
 }
@@ -59,22 +66,46 @@ func (m *Manager) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := NewClient(userID, conn, m)
-	m.addClient(client)
+	if !m.addClient(client) {
+		client.stop()
+		return
+	}
 
-	go client.readMessage()
-	go client.writeMessage()
+	go func() {
+		defer m.workers.Done()
+
+		writerDone := make(chan struct{})
+		go func() {
+			defer close(writerDone)
+			client.writeMessage()
+		}()
+
+		client.readMessage()
+		<-writerDone
+		m.removeClient(client)
+	}()
 }
 
-func (m *Manager) addClient(client *Client) {
+func (m *Manager) addClient(client *Client) bool {
 	m.Lock()
+	defer m.Unlock()
+
+	select {
+	case <-m.done:
+		return false
+	default:
+	}
+
 	m.clients[client.ID] = client
+	m.workers.Add(1)
 	log.Printf("[WS Manager] Client added. UserID: %s, Total connections: %d\n", client.ID, len(m.clients))
-	m.Unlock()
 
 	err := m.redis.Set(context.Background(), "online:"+client.ID, "true", 0).Err()
 	if err != nil {
 		log.Printf("[WS Manager] Error writting status to redis: %v", err)
 	}
+
+	return true
 }
 
 func (m *Manager) removeClient(client *Client) {
@@ -87,7 +118,7 @@ func (m *Manager) removeClient(client *Client) {
 		log.Printf("Client removed. UserID: %s\n", client.ID)
 	}
 	m.Unlock()
-	
+
 	err := m.redis.Del(context.Background(), "online:"+client.ID).Err()
 	if err != nil {
 		log.Printf("[WS Manager] Failed to delete status in redis: ")
@@ -95,23 +126,36 @@ func (m *Manager) removeClient(client *Client) {
 }
 
 func (m *Manager) routeMessage() {
-	for event := range m.broadcast {
-		data, err := json.Marshal(event)
-		if err != nil {
-			log.Printf("[WS Manager] Error marshaling event to json: %v", err)
-			continue
-		}
+	for {
+		select {
+		case <-m.done:
+			return
+		case event := <-m.broadcast:
+			data, err := json.Marshal(event)
+			if err != nil {
+				log.Printf("[WS Manager] Error marshaling event to json: %v", err)
+				continue
+			}
+			// Пробегаемся по списку получателей
 
-		m.RLock()
-		// Пробегаемся по списку получателей
+			for _, targetID := range event.TargetUserIDs {
+				m.RLock()
+				// Если получатель сейчас в сети (есть в мапе)
+				client := m.clients[targetID]
+				m.RUnlock()
 
-		for _, targetID := range event.TargetUserIDs {
-			// Если получатель сейчас в сети (есть в мапе)
-			if client, ok := m.clients[targetID]; ok {
-				client.egress <- data
-			} 
+				if client == nil {
+					continue
+				}
+
+				select {
+				case <-m.done:
+					return
+				case <-client.done:
+				case client.egress <- data:
+				}
+			}
 		}
-		m.RUnlock()
 	}
 }
 
@@ -123,4 +167,23 @@ func (m *Manager) BroadcastEvent(ctx context.Context, event Event) {
 		// завершаем работу горутины если контекст отменился (например сервак отключился)
 	}
 
+}
+
+func (m *Manager) Close() {
+	m.closeOnce.Do(func() {
+		close(m.done)
+
+		m.Lock()
+		clients := make([]*Client, 0, len(m.clients))
+		for _, client := range m.clients {
+			clients = append(clients, client)
+		}
+		m.Unlock()
+
+		for _, client := range clients {
+			client.stop()
+		}
+
+		m.workers.Wait()
+	})
 }
