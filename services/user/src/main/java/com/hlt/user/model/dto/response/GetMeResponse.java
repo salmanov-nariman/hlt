@@ -1,6 +1,6 @@
 package com.hlt.user.model.dto.response;
 
-public record GetUserResponse(
+public record GetMeResponse(
         String username,
         String email,
         String firstname,

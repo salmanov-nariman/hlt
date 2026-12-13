@@ -8,6 +8,7 @@ import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -42,6 +43,18 @@ public interface UserRepository extends ReactiveCrudRepository<Users, UUID> {
             @Param("lastname") @Nullable String lastname,
             @Param("bio") @Nullable String bio,
             @Param("avatar") @Nullable String avatar
+    );
+
+    @Query("""
+        SELECT id, username, firstname, lastname, avatar, bio
+        FROM users
+        WHERE strpos(lower(username), lower(:query)) > 0
+        ORDER BY lower(username), username
+        LIMIT :limit
+        """)
+    Flux<Users> searchByUsername(
+            @Param("query") String query,
+            @Param("limit") int limit
     );
 
 }
