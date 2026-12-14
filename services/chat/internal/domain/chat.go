@@ -8,4 +8,5 @@ type ChatSummary struct {
 	UnreadCount int
 	UpdatedAt   time.Time
 	Revision    int
+	PartnerID   *string
 }
