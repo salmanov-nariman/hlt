@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: chat-kafka
+  namespace: hlt
+
+spec:
+  serviceName: chat-kafka
+  replicas: 1
+  selector:
+    matchLabels:
+      statefulset-owner: chat-kafka
+  template:
+    metadata:
+      labels:
+        service-target: chat-kafka-pods
+        statefulset-owner: chat-kafka
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k8s-worker3
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: kafka
+          image: apache/kafka:4.1.1
+          ports:
+            - name: kafka
+              containerPort: 9092
+            - name: controller
+              containerPort: 9093
+          envFrom:
+            - configMapRef:
+                name: chat-kafka-config
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /var/lib/kafka/data
+  volumeClaimTemplates:
+    - metadata:
+        name: kafka-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi

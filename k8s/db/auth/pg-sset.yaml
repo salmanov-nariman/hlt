@@ -31,6 +31,8 @@ spec:
         service-target: auth-postgres-pods
         statefulset-owner: auth-postgres
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: k8s-worker3
       containers:
         - name: postgres
           image: postgres:18
