@@ -187,6 +187,7 @@ func (r *ChatRepository) GetUserChats(ctx context.Context, userID string, limit 
 			m.client_message_id AS msg_client_message_id,
 			m.sequence AS msg_sequence,
 			cm.last_read_sequence AS user_last_read_sequence
+			partner.user_id AS partner_id
 		FROM chats c
 		JOIN chat_members cm ON c.id = cm.chat_id
 		LEFT JOIN LATERAL (
@@ -196,6 +197,9 @@ func (r *ChatRepository) GetUserChats(ctx context.Context, userID string, limit 
 			ORDER BY created_at DESC
 			LIMIT 1
 		) m ON true
+		LEFT JOIN chat_members partner
+			ON partner.chat_id = c.id
+			AND partner.user_id <> cm.user_id
 		WHERE cm.user_id = $1
 			AND ($2::timestamptz IS NULL OR (c.updated_at, c.id) < ($2::timestamptz, $3::uuid))
 		ORDER BY c.updated_at DESC, c.id DESC
@@ -228,6 +232,7 @@ func (r *ChatRepository) GetUserChats(ctx context.Context, userID string, limit 
 			&msgClientMessageID,
 			&msgSequence,
 			&userLastSequence,
+			&s.PartnerID,
 		)
 
 		if err != nil {

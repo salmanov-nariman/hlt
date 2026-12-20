@@ -291,6 +291,7 @@ func (h *ChatHandler) GetUserChats(w http.ResponseWriter, r *http.Request) {
 			ID:          c.ID,
 			UnreadCount: c.UnreadCount,
 			UpdatedAt:   c.UpdatedAt,
+			PartnerID:   c.PartnerID,
 		}
 		if c.LastMessage != nil {
 			summaryDTO.LastMessage = &dto.MessageResponse{

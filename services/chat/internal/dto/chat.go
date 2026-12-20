@@ -8,6 +8,7 @@ type ChatSummaryResponse struct {
 	UnreadCount int              `json:"unread_count"`
 	UpdatedAt   time.Time        `json:"updated_at"`
 	Revision    int              `json:"revision"`
+	PartnerID   *string          `json:"partner_id,omitempty"`
 }
 
 type PaginatedChatsResponse struct {
