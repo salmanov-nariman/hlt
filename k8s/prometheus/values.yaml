@@ -1,0 +1,10 @@
+grafana:
+  enabled: true
+  fullnameOverride: monitoring-grafana
+
+prometheus:
+  prometheusSpec:
+    serviceMonitorNamespaceSelector: {}
+    serviceMonitorSelector:
+      matchLabels:
+        release: prometheus
