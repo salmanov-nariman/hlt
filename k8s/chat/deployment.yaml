@@ -16,10 +16,16 @@ spec:
     spec:
       containers:
         - name: chat-container
-          image: ghcr.io/salmanov-nariman/hlt-chat:latest
+          image: ghcr.io/salmanov-nariman/hlt-chat:sha-a60b06aac268287dc9e389b6212f5b40cb871eae
           imagePullPolicy: Always
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8080
           envFrom:
             - configMapRef:
                 name: chat-config
+            - secretRef:
+                name: chat-postgres-secret
+          env:
+            - name: DATABASE_URL
+              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@chat-postgres.hlt.svc.cluster.local:5432/$(POSTGRES_DB)?sslmode=disable"

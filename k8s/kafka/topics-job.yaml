@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: chat-kafka-topics
+  namespace: hlt
+
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-topics
+          image: apache/kafka:4.1.1
+          command:
+            - /bin/bash
+            - -ec
+            - |
+              /opt/kafka/bin/kafka-topics.sh \
+                --bootstrap-server chat-kafka.hlt.svc.cluster.local:9092 \
+                --create --if-not-exists \
+                --topic websocket-events \
+                --partitions 1 \
+                --replication-factor 1
+
+              /opt/kafka/bin/kafka-topics.sh \
+                --bootstrap-server chat-kafka.hlt.svc.cluster.local:9092 \
+                --create --if-not-exists \
+                --topic push-events \
+                --partitions 1 \
+                --replication-factor 1
