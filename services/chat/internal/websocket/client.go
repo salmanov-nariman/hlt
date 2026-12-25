@@ -2,13 +2,14 @@ package websocket
 
 import (
 	"log"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
 const (
-	pongWait   = 60 * time.Second  
+	pongWait   = 60 * time.Second
 	pingPeriod = (pongWait * 9) / 10
 	writeWait  = 10 * time.Second
 )
@@ -18,6 +19,8 @@ type Client struct {
 	connection *websocket.Conn
 	manager    *Manager
 	egress     chan []byte
+	done       chan struct{}
+	stopOnce   sync.Once
 }
 
 func NewClient(userID string, conn *websocket.Conn, manager *Manager) *Client {
@@ -26,13 +29,12 @@ func NewClient(userID string, conn *websocket.Conn, manager *Manager) *Client {
 		connection: conn,
 		manager:    manager,
 		egress:     make(chan []byte, 256),
+		done:       make(chan struct{}),
 	}
 }
 
 func (c *Client) readMessage() {
-	defer func() {
-		c.manager.removeClient(c)
-	}()
+	defer c.stop()
 
 	c.connection.SetReadDeadline(time.Now().Add(pongWait))
 
@@ -54,21 +56,13 @@ func (c *Client) readMessage() {
 
 func (c *Client) writeMessage() {
 	ticker := time.NewTicker(pingPeriod) // он будет тикать каждые 54 секунды
-
-	defer func() {
-		ticker.Stop()
-		c.manager.removeClient(c)
-	}()
+	defer ticker.Stop()
+	defer c.stop()
 
 	for {
 		select {
-		case message, ok := <-c.egress:
+		case message := <-c.egress:
 			c.connection.SetWriteDeadline(time.Now().Add(writeWait)) // если долго отправляется сообщение, больше 10 сек, то обрываем соединение
-
-			if !ok {
-				c.connection.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
 
 			if err := c.connection.WriteMessage(websocket.TextMessage, message); err != nil {
 				log.Printf("failed to send message: %v", err)
@@ -81,6 +75,16 @@ func (c *Client) writeMessage() {
 			if err := c.connection.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}
+
+		case <-c.done:
+			return
 		}
 	}
+}
+
+func (c *Client) stop() {
+	c.stopOnce.Do(func() {
+		close(c.done)
+		_ = c.connection.Close()
+	})
 }
